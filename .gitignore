@@ -1,0 +1,10 @@
+/os-core/build/
+/os-core/pixelforge
+/os-core/pixelforge.exe
+/out/
+*.o
+*.obj
+*.exe
+.env
+.env.*
+!.env.example
