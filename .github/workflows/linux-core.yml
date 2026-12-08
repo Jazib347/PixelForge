@@ -2,6 +2,7 @@ name: Linux core
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main, 'feat/**']
 
@@ -19,3 +20,13 @@ jobs:
         run: make -C os-core test
       - name: Run address and undefined-behavior sanitizers
         run: make -C os-core test-asan
+  isolated-docker:
+    name: Linux isolated Docker build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build core test image
+        run: docker build --target isolated -t pixelforge-core-test os-core
+      - name: Run tests in the container
+        run: docker run --rm pixelforge-core-test
