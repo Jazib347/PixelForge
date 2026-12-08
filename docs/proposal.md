@@ -37,6 +37,12 @@ A fixed POSIX Pthreads pool uses `pthread_create`, `pthread_join`, a queue mutex
 | 4. Data | PostgreSQL for related users, jobs, and image metadata. Image files sit in a private volume. |
 | 5. OS processing | Linux C++17, GNU Make, and Pthreads for explicit worker lifecycle and a reproducible build. |
 
+```text
+Browser → Linux VM: React → FastAPI
+                            ├──→ PostgreSQL + private image files
+                            └──→ C++ / Pthreads core
+```
+
 The browser calls the API through the React UI. The API reads and writes job metadata and launches one core child per image. Later sprints will pass a versioned JSON request to stdin and read the result from stdout. Pipes and process exit status give the backend a clear lifecycle, with a timeout and a reap step. The [D1 architecture contract](architecture.md#d1-backend-to-core-contract) defines requests, replies, and errors.
 
 ## Stack and hosting

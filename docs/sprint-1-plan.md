@@ -38,8 +38,8 @@ Use the [architecture interfaces](architecture.md#proposed-module-handoff) as di
 ## Definition of Done and delivery checklist
 
 - [ ] Confirm team interfaces and filter/CI ownership, and link verified teammate PRs.
-- [ ] Publish the proposal, Sprint 1 milestone and planning backlog. Use project statuses Backlog, In progress, In review, and Done where available.
-- [ ] Maintain a pinned “Stand-ups, Sprint 1” issue and add two truthful checkpoint updates during the sprint. Each entry covers completed work, next work, and blockers.
+- [x] Publish the proposal on the delivery PR, Sprint 1 milestone and planning backlog. The board uses Backlog, In Progress, In Review, and Done.
+- [x] Pin “Stand-ups, Sprint 1” and record two actual work checkpoints. Each entry covers completed work, next work, and blockers.
 - [ ] Build and exercise all four filters with teammate I/O, tiling, and Pthreads, in Linux and the core Docker environment.
 - [ ] Verify deterministic decoded pixels, pool behavior, failure handling, memory evidence, and a local timing baseline. Store commands and observed results in [verification](sprint-1-validation.md).
 - [ ] Send PRs for substantive review. Use actual issue IDs, AI disclosure, test results, and closing references. Jazib reviews Anas; Zohaib reviews Jazib.

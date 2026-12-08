@@ -4,7 +4,7 @@ PixelForge is a proposed web service for student photographers and campus conten
 
 ## Sprint 1
 
-The C++17 controller validates the requested filter and settings, loads an RGB image, creates a separate destination, and submits one task per half-open tile. Worker tasks borrow the read-only source and each owns its destination tile. The controller waits for queued and active work to reach zero before writing and reporting the measured processing interval. See the [proposal](docs/proposal.md), [architecture](docs/architecture.md), [sprint plan](docs/sprint-1-plan.md), and [verification record](docs/sprint-1-validation.md).
+The C++17 controller validates the requested filter and settings, loads an RGB image, creates a separate destination, and submits one task per half-open tile. Worker tasks borrow the read-only source and each owns its destination tile. The controller waits for queued and active work to reach zero before writing and reporting the measured processing interval. See the [proposal PDF](docs/proposal.pdf), [architecture](docs/architecture.md), [sprint plan](docs/sprint-1-plan.md), and [verification record](docs/sprint-1-validation.md).
 
 ### Build and test
 
