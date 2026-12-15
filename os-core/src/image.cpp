@@ -116,6 +116,14 @@ void write_png_bytes(void* context, void* bytes, int count) {
 
 Image load_image(const std::string& filename) {
     const auto path = std::filesystem::u8path(filename);
+    std::error_code status_error;
+    const auto status = std::filesystem::status(path, status_error);
+    if (status_error || !std::filesystem::exists(status)) {
+        throw file_error(path, "cannot open input file");
+    }
+    if (!std::filesystem::is_regular_file(status)) {
+        throw file_error(path, "input path must name a regular file");
+    }
     const auto bytes = read_image_file(path);
     const bool png = bytes.size() >= png_signature.size()
         && std::equal(png_signature.begin(), png_signature.end(), bytes.begin());
@@ -152,6 +160,9 @@ Image load_image(const std::string& filename) {
         stbi_image_free);
     if (!decoded) {
         throw decode_error(path);
+    }
+    if (width <= 0 || height <= 0) {
+        throw file_error(path, "decoded image dimensions must be positive");
     }
     if (width != header_width || height != header_height) {
         throw file_error(path, "decoded dimensions differ from the image header");
