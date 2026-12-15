@@ -18,6 +18,13 @@
 #include <stdexcept>
 #include <string>
 
+#ifdef __linux__
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace pixelforge {
 namespace {
 
@@ -30,12 +37,7 @@ std::runtime_error file_error(const std::filesystem::path& path, const std::stri
     return std::runtime_error(path.u8string() + ": " + message);
 }
 
-std::vector<std::uint8_t> read_image_file(const std::filesystem::path& path) {
-    std::ifstream input(path, std::ios::binary | std::ios::ate);
-    if (!input) {
-        throw file_error(path, "cannot open input file");
-    }
-    const std::streamoff size = input.tellg();
+std::size_t checked_input_size(const std::filesystem::path& path, std::streamoff size) {
     if (size < 0) {
         throw file_error(path, "cannot determine input file size");
     }
@@ -45,12 +47,60 @@ std::vector<std::uint8_t> read_image_file(const std::filesystem::path& path) {
     if (size > max_encoded_bytes) {
         throw file_error(path, "encoded input exceeds 128 MiB");
     }
+    return static_cast<std::size_t>(size);
+}
 
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+std::vector<std::uint8_t> read_image_file(const std::filesystem::path& path) {
+#ifdef __linux__
+    // A FIFO must not block open. Validate and read the same open file even if renamed.
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOCTTY);
+    if (fd < 0) {
+        throw file_error(path, "cannot open input file");
+    }
+    struct CloseOnExit {
+        int fd;
+        ~CloseOnExit() { ::close(fd); }
+    } close_input{fd};
+
+    struct stat info{};
+    if (::fstat(fd, &info) < 0) {
+        throw file_error(path, "cannot determine input file size");
+    }
+    if (!S_ISREG(info.st_mode)) {
+        throw file_error(path, "input path must name a regular file");
+    }
+
+    std::vector<std::uint8_t> bytes(checked_input_size(path, info.st_size));
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const auto count = ::read(fd, bytes.data() + offset, bytes.size() - offset);
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count <= 0) {
+            throw file_error(path, "failed to read input file");
+        }
+        offset += static_cast<std::size_t>(count);
+    }
+#else
+    std::error_code status_error;
+    const auto status = std::filesystem::status(path, status_error);
+    if (status_error || !std::filesystem::exists(status)) {
+        throw file_error(path, "cannot open input file");
+    }
+    if (!std::filesystem::is_regular_file(status)) {
+        throw file_error(path, "input path must name a regular file");
+    }
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) {
+        throw file_error(path, "cannot open input file");
+    }
+    std::vector<std::uint8_t> bytes(checked_input_size(path, input.tellg()));
     input.seekg(0);
-    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) {
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
         throw file_error(path, "failed to read input file");
     }
+#endif
     return bytes;
 }
 
@@ -116,14 +166,6 @@ void write_png_bytes(void* context, void* bytes, int count) {
 
 Image load_image(const std::string& filename) {
     const auto path = std::filesystem::u8path(filename);
-    std::error_code status_error;
-    const auto status = std::filesystem::status(path, status_error);
-    if (status_error || !std::filesystem::exists(status)) {
-        throw file_error(path, "cannot open input file");
-    }
-    if (!std::filesystem::is_regular_file(status)) {
-        throw file_error(path, "input path must name a regular file");
-    }
     const auto bytes = read_image_file(path);
     const bool png = bytes.size() >= png_signature.size()
         && std::equal(png_signature.begin(), png_signature.end(), bytes.begin());
