@@ -19,6 +19,11 @@ def get_user_by_email(db, email: str) -> User | None:
     return User(**row) if row else None
 
 
+def get_user(db, user_id: int) -> User | None:
+    row = db.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
+    return User(**row) if row else None
+
+
 def create_image(db, user_id: int, path: str, original_name: str) -> Image:
     row = db.execute(
         "INSERT INTO images (user_id, path, original_name) VALUES (%s, %s, %s) RETURNING *",
