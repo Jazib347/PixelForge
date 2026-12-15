@@ -1,0 +1,23 @@
+name: Image loader regression tests
+
+on:
+  pull_request:
+    paths:
+      - 'os-core/**'
+      - '.github/workflows/image-loader-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image-loader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and run the image I/O tests
+        run: |
+          cmake -S os-core -B os-core/build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build os-core/build --target test_image --parallel 2
+          ctest --test-dir os-core/build --output-on-failure -R '^image$'
