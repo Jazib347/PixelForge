@@ -43,4 +43,5 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/pixelforge-venv"
           "$RUNNER_TEMP/pixelforge-venv/bin/python" -m pip install -r backend/requirements-core.txt
       - name: Run isolated backend tests
-        run: "$RUNNER_TEMP/pixelforge-venv/bin/python" -m unittest discover -s backend/tests -v
+        run: |
+          "$RUNNER_TEMP/pixelforge-venv/bin/python" -m unittest discover -s backend/tests -v
