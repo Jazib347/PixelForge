@@ -117,5 +117,7 @@ def test_rolls_back_file_if_image_insert_fails(api, monkeypatch):
         raise RuntimeError("Test repository unavailable")
 
     monkeypatch.setattr(repositories, "create_image", fail_insert)
-    assert upload(client, headers).status_code == 500
+    response = upload(client, headers)
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
     assert list(storage.root.iterdir()) == []

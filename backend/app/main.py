@@ -25,4 +25,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return JSONResponse(status_code=422, content={"detail": "Invalid request data"})
         return await request_validation_exception_handler(request, error)
 
+    @app.exception_handler(Exception)
+    async def server_error(_request: Request, _error: Exception):
+        # Keep database diagnostics and private filesystem paths out of the API response.
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
     return app
