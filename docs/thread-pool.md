@@ -139,3 +139,15 @@ check the queue and completion invariants.
 
 AI assistance disclosure for submission. ChatGPT assisted with the
 implementation, tests and documentation.
+
+## Sprint 2 tile counts
+
+Submit one callback per tile. After wait_idle returns or throws, read
+`const auto counts = pool.metrics();` and copy `counts.tiles_total` and
+`counts.tiles_completed` to the corresponding JSON fields. On a submission
+error, drain before reading. Total counts accepted callbacks. Completed counts
+only callbacks that returned successfully. The queue mutex protects both
+counters and snapshots. A transiently empty queue does not end the batch.
+The first successful submit after wait_idle resets both counters. Read the
+snapshot before starting the next job. Run `make -C os-core test` to exercise
+the blocked, throwing, repeated and multi-worker cases.
