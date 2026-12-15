@@ -90,6 +90,10 @@ void ThreadPool::wait_idle() {
     state_->queue.wait_idle();
 }
 
+TileMetrics ThreadPool::metrics() const {
+    return state_->queue.metrics();
+}
+
 void ThreadPool::shutdown() {
     if (current_pool_state == state_.get()) {
         throw std::logic_error("a worker cannot shut down its own pool");

@@ -1,4 +1,5 @@
 #include "task_queue.hpp"
+#include "thread_pool.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -76,6 +77,12 @@ void TaskQueue::submit(Task task) {
         throw std::logic_error("task queue is closed");
     }
     tasks_.push(std::move(task));
+    if (batch_finished_) {
+        total_ = 0;
+        completed_ = 0;
+        batch_finished_ = false;
+    }
+    ++total_;
     require_success(pthread_cond_signal(&work_available_), "pthread_cond_signal");
 }
 
@@ -103,11 +110,12 @@ void TaskQueue::complete(std::exception_ptr failure) noexcept {
         std::fprintf(stderr, "TaskQueue::complete called without a claimed task\n");
         std::abort();
     }
-    if (failure && !failure_) {
+    if (!failure) {
+        ++completed_;
+    } else if (!failure_) {
         failure_ = std::move(failure);
     }
     --active_;
-    ++completed_;
     if (tasks_.empty() && active_ == 0) {
         require_success(pthread_cond_broadcast(&idle_), "pthread_cond_broadcast");
     }
@@ -120,11 +128,17 @@ void TaskQueue::wait_idle() {
         while (!tasks_.empty() || active_ != 0) {
             lock.wait(idle_);
         }
+        batch_finished_ = true;
         failure.swap(failure_);
     }
     if (failure) {
         std::rethrow_exception(failure);
     }
+}
+
+TileMetrics TaskQueue::metrics() {
+    QueueLock lock(mutex_);
+    return {total_, completed_};
 }
 
 void TaskQueue::close() noexcept {
