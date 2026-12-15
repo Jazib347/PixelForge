@@ -29,28 +29,42 @@ flowchart LR
 
 No teammate source or build files were available when the new workspace was prepared. Header names, entry points, field order, PNG output, and exception semantics are integration proposals. Adjust to the team’s confirmed interfaces when reviewing handoffs. The test doubles live under `tests/` and link only into the isolated controller test.
 
-## D1 backend-to-core contract
+## Sprint 2 backend-to-core contract
 
-Future implementation uses one finite child process per image. FastAPI invokes a fixed executable directly, opens pipes, writes one UTF-8 JSON object followed by a newline, and closes stdin. The child emits one JSON result line on stdout and sends human-readable diagnostics to stderr. The backend drains stdout and stderr while waiting, enforces deadlines, terminates and reaps timed-out children, and validates the schema and process status before publishing any output. A batch consists of individually tracked image jobs.
-
-Request (schema version 1):
-
-```json
-{"version":1,"job_id":"p9-123","input_path":"/jobs/p9-123/input.png","output_path":"/jobs/p9-123/result.png","filter":"sobel","threads":4,"tile_size":64}
-```
-
-Each field is required. The paths are server-generated job-local absolute paths, with distinct input and output. The backend validates supported formats, allowed filters, positive integer worker count and tile size, image size and resource limits. It limits concurrent children and hides internal paths and raw stderr from clients.
-
-Successful result with exit 0:
+For each job the backend runs `pixelforge --json` and sends one UTF-8 JSON object
+on stdin, then closes the pipe. Requests may be at most 16 KiB. All five fields
+are required.
 
 ```json
-{"version":1,"job_id":"p9-123","ok":true,"width":640,"height":480,"threads":4,"tile_size":64,"processing_ms":12.3}
+{"input":"/jobs/uploads/input.png","output":"/jobs/results/job.png","filter":"grayscale","threads":4,"tile_size":64}
 ```
 
-Failure with nonzero exit:
+The supported filter names are `grayscale`, `blur`, `sharpen`, and `sobel` (Sobel
+edge detection). Threads must be an integer from 1 to 64 and tile size an integer
+from 1 to 4096. For API jobs, the backend generates the paths within its
+configured roots. The input must exist, and the output must be a different file
+in an existing directory. The runner uses an unpublished job-local PNG path.
+
+Stdout carries one JSON result line. Stderr carries human-readable diagnostics.
+The numbers below illustrate the response format. The binary measures elapsed
+milliseconds from submission through the wait and counts tiles that successfully
+finish. The counters show progress if a failure occurs after tiling.
 
 ```json
-{"version":1,"job_id":"p9-123","ok":false,"error":{"code":"WORKER_FAILED","message":"Image processing failed."}}
+{"ok":true,"processing_ms":0.23,"tiles_total":6,"tiles_completed":6,"error":null}
 ```
 
-For malformed input the child may return `job_id: null`. Stable child error codes are `INVALID_REQUEST`, `IMAGE_LOAD_FAILED`, `WORKER_FAILED`, `IMAGE_WRITE_FAILED`, and `INTERNAL_ERROR`. The backend synthesizes `TIMEOUT`, `SPAWN_FAILED`, or `CORE_PROTOCOL_ERROR` when the process cannot return a valid result. A signal, mismatched job ID, malformed output, inconsistent exit code, or absent result file must fail the job. Partial outputs stay in the private job directory and are cleaned up. JSON values above are examples.
+```json
+{"ok":false,"processing_ms":0,"tiles_total":0,"tiles_completed":0,"error":{"code":"IMAGE_LOAD_FAILED","message":"The input image could not be loaded."}}
+```
+
+| Exit code | Result |
+| --- | --- |
+| 0 | Success. The core saved the output and all tiles completed. |
+| 2 | `INVALID_REQUEST`. The JSON or one of its values is invalid. |
+| 1 | Runtime failure. The code is `IMAGE_LOAD_FAILED`, `WORKER_FAILED`, `IMAGE_WRITE_FAILED` or `INTERNAL_ERROR`. |
+
+The runner also produces controlled `TIMEOUT`, `SPAWN_FAILED`, `CORE_PROTOCOL_ERROR`
+and `INVALID_OUTPUT` errors when a valid success cannot be obtained. It
+checks the PNG and the expected tile count before publication. The job API
+retains its own job ID and maps the typed runner result to the database record.
