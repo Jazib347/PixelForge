@@ -1,14 +1,18 @@
 #include "cli.hpp"
 #include "filters.hpp"
+#include "request_json.hpp"
 #include "thread_pool.hpp"
 
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <chrono>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace pixelforge {
 namespace {
@@ -20,6 +24,7 @@ constexpr std::string_view usage =
     "  --filter NAME   grayscale, blur, sharpen, or sobel\n"
     "  --threads N     Number of worker threads (positive integer)\n"
     "  --tile-size N   Tile side length in pixels (positive integer)\n"
+    "  --json          Read one JSON request from stdin and write one JSON result\n"
     "  --help          Show this help and exit\n";
 
 struct Options {
@@ -83,6 +88,85 @@ Options parse_options(int argc, const char* const argv[])
             positive_integer(values[3], names[3]), positive_integer(values[4], names[4])};
 }
 
+
+namespace fs = std::filesystem;
+
+struct Stage {
+    const char* label;
+    const char* code;
+    const char* message;
+};
+
+constexpr Stage load_stage{"Image load", "IMAGE_LOAD_FAILED", "The input image could not be loaded."};
+constexpr Stage setup_stage{"Job setup", "INTERNAL_ERROR", "The image processing job could not be set up."};
+constexpr Stage pool_stage{"Worker pool startup", "WORKER_FAILED", "The worker pool could not start."};
+constexpr Stage process_stage{"Worker processing", "WORKER_FAILED", "Image processing failed."};
+constexpr Stage write_stage{"Image write", "IMAGE_WRITE_FAILED", "The output image could not be written."};
+
+void validate_paths(const Options& options, Stage& stage)
+{
+    const fs::path input(options.input);
+    const fs::path output(options.output);
+    stage = load_stage;
+    if (!fs::is_regular_file(input)) {
+        throw std::runtime_error("input must be an existing regular file");
+    }
+    stage = write_stage;
+    const auto parent = output.has_parent_path() ? output.parent_path() : fs::path(".");
+    const auto output_type = fs::symlink_status(output).type();
+    if (!output.has_filename() || !fs::is_directory(parent) ||
+        (output_type != fs::file_type::not_found && output_type != fs::file_type::regular) ||
+        (output_type == fs::file_type::regular && fs::equivalent(input, output))) {
+        throw std::runtime_error("output must be a separate regular file in an existing directory");
+    }
+}
+
+std::pair<std::size_t, std::size_t> process(const Options& options, JobStats& stats, Stage& stage)
+{
+    stage = load_stage;
+    const Image source = load_image(options.input);
+    if (source.width == 0 || source.height == 0 ||
+        source.width > source.pixels.size() / 3 / source.height ||
+        source.pixels.size() != source.width * source.height * 3) {
+        throw std::runtime_error("decoder returned invalid RGB dimensions or storage");
+    }
+
+    stage = setup_stage;
+    Image destination{source.width, source.height, std::vector<std::uint8_t>(source.pixels.size())};
+    const auto tiles = make_tiles(source.width, source.height, options.tile_size);
+    stats.tiles_total = tiles.size();
+    std::atomic<std::size_t> completed{0};
+    using Clock = std::chrono::steady_clock;
+    try {
+        // Pool teardown joins workers before the buffers or counter leave scope.
+        stage = pool_stage;
+        ThreadPool pool(options.threads);
+        stage = process_stage;
+        const auto start = Clock::now();
+        try {
+            for (const Tile& tile : tiles) {
+                pool.submit([&, tile] {
+                    options.filter(source, destination, tile);
+                    completed.fetch_add(1, std::memory_order_relaxed);
+                });
+            }
+            pool.wait_idle();
+        } catch (...) {
+            stats.processing_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+            throw;
+        }
+        stats.processing_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    } catch (...) {
+        stats.tiles_completed = completed.load(std::memory_order_relaxed);
+        throw;
+    }
+    stats.tiles_completed = completed.load(std::memory_order_relaxed);
+
+    stage = write_stage;
+    save_image(options.output, destination);
+    return {source.width, source.height};
+}
+
 } // namespace
 
 int run_cli(int argc, const char* const argv[], std::ostream& output, std::ostream& errors)
@@ -100,46 +184,51 @@ int run_cli(int argc, const char* const argv[], std::ostream& output, std::ostre
         return 2;
     }
 
-    const char* stage = "Image load";
+    Stage stage = load_stage;
     try {
-        const Image source = load_image(options.input);
-        if (source.width == 0 || source.height == 0 ||
-            source.width > source.pixels.size() / 3 / source.height ||
-            source.pixels.size() != source.width * source.height * 3) {
-            throw std::runtime_error("decoder returned invalid RGB dimensions or storage");
-        }
-
-        stage = "Job setup";
-        Image destination{source.width, source.height,
-                          std::vector<std::uint8_t>(source.pixels.size())};
-        const auto tiles = make_tiles(source.width, source.height, options.tile_size);
-        std::chrono::steady_clock::duration elapsed;
-        {
-            // The pool dies before either buffer on both success and failure.
-            stage = "Worker pool startup";
-            ThreadPool pool(options.threads);
-            stage = "Worker processing";
-            const auto start = std::chrono::steady_clock::now();
-            for (const Tile& tile : tiles) {
-                pool.submit([&, tile] { options.filter(source, destination, tile); });
-            }
-            pool.wait_idle();
-            elapsed = std::chrono::steady_clock::now() - start;
-        }
-
-        stage = "Image write";
-        save_image(options.output, destination);
-        const std::chrono::duration<double, std::milli> milliseconds = elapsed;
-        output << "Processed " << source.width << 'x' << source.height
+        JobStats stats;
+        const auto [width, height] = process(options, stats, stage);
+        output << "Processed " << width << 'x' << height
                << " using " << options.threads << " thread(s) in "
-               << std::fixed << std::setprecision(3) << milliseconds.count() << " ms\n";
+               << std::fixed << std::setprecision(3) << stats.processing_ms << " ms\n";
         return 0;
     } catch (const std::exception& error) {
-        errors << stage << " failed: " << error.what() << '\n';
+        errors << stage.label << " failed: " << error.what() << '\n';
     } catch (...) {
-        errors << stage << " failed: unknown error\n";
+        errors << stage.label << " failed: unknown error\n";
     }
     return 1;
+}
+
+int run_json(std::istream& input, std::ostream& output, std::ostream& errors)
+{
+    Options options{};
+    JobStats stats;
+    try {
+        const auto request = read_json_request(input);
+        options = {request.input, request.output, parse_filter(request.filter),
+                   request.threads, request.tile_size};
+    } catch (const std::exception& error) {
+        errors << "Invalid JSON request: " << error.what() << '\n';
+        write_json_result(output, stats, "INVALID_REQUEST", "The processing request is invalid.");
+        return 2;
+    }
+
+    Stage stage = load_stage;
+    try {
+        validate_paths(options, stage);
+        process(options, stats, stage);
+    } catch (const std::exception& error) {
+        errors << stage.label << " failed: " << error.what() << '\n';
+        write_json_result(output, stats, stage.code, stage.message);
+        return 1;
+    } catch (...) {
+        errors << stage.label << " failed: unknown error\n";
+        write_json_result(output, stats, stage.code, stage.message);
+        return 1;
+    }
+    write_json_result(output, stats);
+    return 0;
 }
 
 } // namespace pixelforge
@@ -147,6 +236,9 @@ int run_cli(int argc, const char* const argv[], std::ostream& output, std::ostre
 #ifndef PIXELFORGE_TEST_CLI
 int main(int argc, char* argv[])
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--json") {
+        return pixelforge::run_json(std::cin, std::cout, std::cerr);
+    }
     return pixelforge::run_cli(argc, argv, std::cout, std::cerr);
 }
 #endif

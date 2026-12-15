@@ -3,12 +3,12 @@ CPPFLAGS += -Iinclude
 CXXFLAGS ?= -O2 -g
 CORE_FLAGS := -std=c++17 -Wall -Wextra -Wpedantic
 BUILD_DIR ?= build
-TEAM_SOURCES ?= src/image.cpp src/tile.cpp src/thread_pool.cpp src/blur.cpp src/sharpen.cpp src/sobel.cpp
+TEAM_SOURCES ?= src/image.cpp src/tile.cpp src/thread_pool.cpp $(wildcard src/task_queue.cpp) src/blur.cpp src/sharpen.cpp src/sobel.cpp
 HEADERS := $(wildcard include/*.hpp)
 MISSING_SOURCES := $(filter-out $(wildcard $(TEAM_SOURCES)),$(TEAM_SOURCES))
-CORE := src/main.cpp src/grayscale.cpp
+CORE := src/main.cpp src/request_json.cpp src/grayscale.cpp
 
-.PHONY: all test test-integration test-asan check-team
+.PHONY: all test test-integration test-asan check-team test-json-fixture
 all: pixelforge
 
 check-team:
@@ -33,7 +33,13 @@ $(BUILD_DIR)/test-cli-integration: check-team $(CORE) tests/test_cli.cpp $(HEADE
 $(BUILD_DIR)/test-pool-contract: check-team src/grayscale.cpp tests/test_pool_contract.cpp $(HEADERS) $(wildcard $(TEAM_SOURCES)) | $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CORE_FLAGS) $(CXXFLAGS) -pthread src/grayscale.cpp tests/test_pool_contract.cpp $(TEAM_SOURCES) $(LDFLAGS) $(LDLIBS) -o $@
 
-test: $(BUILD_DIR)/test-grayscale $(BUILD_DIR)/test-cli-isolated
+$(BUILD_DIR)/pixelforge-json-fixture: $(CORE) tests/cli_doubles.cpp $(HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CORE_FLAGS) $(CXXFLAGS) $(filter %.cpp,$^) $(LDFLAGS) $(LDLIBS) -o $@
+
+test-json-fixture: $(BUILD_DIR)/pixelforge-json-fixture
+	python3 tests/test_json_mode.py --fixture $(BUILD_DIR)/pixelforge-json-fixture
+
+test: $(BUILD_DIR)/test-grayscale $(BUILD_DIR)/test-cli-isolated test-json-fixture
 	$(BUILD_DIR)/test-grayscale
 	$(BUILD_DIR)/test-cli-isolated
 
@@ -41,6 +47,7 @@ test-integration: pixelforge $(BUILD_DIR)/test-cli-integration $(BUILD_DIR)/test
 	./pixelforge --help
 	$(BUILD_DIR)/test-cli-integration
 	$(BUILD_DIR)/test-pool-contract
+	python3 tests/test_json_mode.py ./pixelforge
 
 test-asan:
 	ASAN_OPTIONS=detect_leaks=1 $(MAKE) test BUILD_DIR="$(BUILD_DIR)/asan" CXXFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie"
