@@ -1,5 +1,6 @@
 #include "cli.hpp"
 #include "filters.hpp"
+#include "output.hpp"
 #include "request_json.hpp"
 #include "thread_pool.hpp"
 
@@ -163,7 +164,7 @@ std::pair<std::size_t, std::size_t> process(const Options& options, JobStats& st
     stats.tiles_completed = completed.load(std::memory_order_relaxed);
 
     stage = write_stage;
-    save_image(options.output, destination);
+    publish_image(options.output, destination);
     return {source.width, source.height};
 }
 

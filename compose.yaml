@@ -1,0 +1,29 @@
+services:
+  core-tests:
+    build:
+      context: ./os-core
+      target: isolated
+    command: ["make", "test"]
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: pixelforge_test
+      POSTGRES_USER: pixelforge
+      POSTGRES_PASSWORD: pixelforge_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pixelforge -d pixelforge_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api-e2e:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://pixelforge:pixelforge_test@postgres:5432/pixelforge_test
+      PIXELFORGE_TEST_PRODUCTION_BINARY: /app/os-core/pixelforge
+      JWT_SECRET: pixelforge-e2e-test-secret-that-is-at-least-32-bytes
+    command: ["python3", "-m", "pytest", "-q", "backend/tests/test_e2e.py"]

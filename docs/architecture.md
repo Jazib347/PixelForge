@@ -25,7 +25,7 @@ flowchart LR
 | Zohaib Ahmad | `Image`, `load_image(path)`, `save_image(path, image)`, `Tile`, and `make_tiles(width, height, side)`. Confirm decoder formats, PNG writing, exceptions, and the `x0, y0, x1, y1` member order. |
 | Hassan Liaqat | `ThreadPool(threads)`, `submit(std::function<void()>)`, `wait_idle()`, `shutdown()`, and a draining nonthrowing destructor. Confirm error ordering, scoped cleanup, and reuse. |
 | M Jazib Saeed | Controller and `grayscale(const Image&, Image&, const Tile&)` with shared `grayscale_value`. |
-| Muhammad Anas Chaudhry and owner to confirm | Handoff calls for two filters from Anas and build evidence. Confirm which two and the owner of the third. The controller requires `blur`, `sharpen`, and `sobel`, each with the grayscale function signature. |
+| Muhammad Anas Chaudhry | `sharpen` and `sobel` filters plus build and validation evidence. `blur` remains Zohaib's handoff. The controller uses the grayscale function signature for all three neighborhood filters. |
 
 No teammate source or build files were available when the new workspace was prepared. Header names, entry points, field order, PNG output, and exception semantics are integration proposals. Adjust to the team’s confirmed interfaces when reviewing handoffs. The test doubles live under `tests/` and link only into the isolated controller test.
 

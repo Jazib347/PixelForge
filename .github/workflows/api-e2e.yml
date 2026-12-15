@@ -1,0 +1,50 @@
+name: API and production core
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'database/**'
+      - 'os-core/**'
+      - 'docs/api.md'
+      - 'compose.yaml'
+      - '.github/workflows/api-e2e.yml'
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  api-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: pixelforge_test
+          POSTGRES_USER: pixelforge
+          POSTGRES_PASSWORD: pixelforge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pixelforge -d pixelforge_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://pixelforge:pixelforge_test@localhost:5432/pixelforge_test
+      JWT_SECRET: github-actions-pixelforge-test-secret-at-least-32-bytes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Linux core dependencies
+        run: sudo apt-get update && sudo apt-get install -y g++ make nlohmann-json3-dev
+      - name: Build the production core
+        run: make -C os-core
+      - name: Install backend and test dependencies
+        run: python3 -m pip install -r backend/requirements-persistence.txt -r backend/requirements-core.txt pytest httpx
+      - name: Run backend and real-core integration tests
+        env:
+          PIXELFORGE_TEST_PRODUCTION_BINARY: ${{ github.workspace }}/os-core/pixelforge
+        run: python3 -m pytest -q backend/tests

@@ -7,6 +7,9 @@ PixelForge targets v0.2 after the four team members' Sprint 2 pull requests are 
 | [J4](https://github.com/Jazib347/PixelForge/issues/18) | 5 | Add the `--json` entry point, validate the wire request, and report measured processing and completed tiles. |
 | [J5](https://github.com/Jazib347/PixelForge/issues/19) | 5 | Run the configured binary, handle process and protocol failures, and verify and publish the PNG. |
 | [J6](https://github.com/Jazib347/PixelForge/issues/17) | 3 | Document the handoffs, verify the joined system, and coordinate the release gate. |
+| A4 | 5 | Add authenticated `POST /jobs`, validate the owned image and settings, call the core runner, and persist terminal status. |
+| A5 | 3 | Publish C++ output through a same-directory temporary file and atomic rename; preserve prior output on failure. |
+| A6 | 5 | Document auth/upload/job/history requests and add PostgreSQL plus real-core integration coverage. |
 
 ## API and storage handoffs
 
@@ -30,6 +33,12 @@ Use [backend setup](../backend/README.md) for startup configuration and [the JSO
 
 ## Current dependency status
 
-The Sprint 1 delivery branch still needs the production sources integrated. The image codec, tiler and blur are present on separate teammate branches, and the Pthreads pool and queue are on main. Sharpen and Sobel sources are still needed for a complete build. The authenticated upload, job handler and PostgreSQL modules are needed for the acceptance run. Verify their paths and schema together when their pull requests land.
+The Sprint 1 delivery branch still needs the production sources integrated. This feature branch supplies sharpen and Sobel; the image codec, tiler, blur, and Pthreads sources remain teammate handoffs. The authenticated upload and PostgreSQL modules are also on separate branches. The new job route depends on those modules and the core runner, so run the acceptance flow after the team integrates those pull requests.
 
 OpenAI Codex assisted with the J4–J6 code, tests, documentation, and GitHub updates. Review and acceptance evidence come from the actual build and team process.
+
+Anas's A4–A6 issue numbers are pending creation in GitHub. The current feature
+branch adds the job service and route, the C++ output publisher, and API/e2e
+validation scaffolding. The route expects the authenticated upload and
+PostgreSQL handoffs above; the e2e check awaits those dependencies and the
+production core sources.

@@ -34,7 +34,11 @@ make -C os-core test-integration
 docker build --target production -t pixelforge-core os-core
 ```
 
-The Makefile reports absent production sources. It uses default handoff paths in `TEAM_SOURCES`. Override that variable on the command line if teammates use different source paths, or reconcile the Makefile with their delivered build.
+The Makefile reports absent production sources. This branch supplies sharpen and
+Sobel; the production build still needs the decoder, tiler, real pool, and box
+blur handoffs. It uses default handoff paths in `TEAM_SOURCES`. Override that
+variable if teammates use different source paths, or reconcile it with their
+delivered build.
 
 ## Sprint 2 integration
 
@@ -52,6 +56,14 @@ check the executable path and permissions. For `TIMEOUT`, check image size,
 worker count and the configured deadline. For `CORE_PROTOCOL_ERROR`, confirm
 the configured binary supports `--json` and reserve stdout for the result.
 
+The authenticated API contract and runnable request examples are in
+[docs/api.md](docs/api.md). After the team production modules are integrated,
+run PostgreSQL plus the real-core end-to-end check with:
+
+```bash
+docker compose up --build --abort-on-container-exit --exit-code-from api-e2e api-e2e
+```
+
 ## Team
 
 | Member | Contribution or planned handoff |
@@ -59,7 +71,7 @@ the configured binary supports `--json` and reserve stdout for the result.
 | M Jazib Saeed | Team lead, Sprint 1 Scrum Master, controller, grayscale, planning and delivery. [GitHub](https://github.com/Jazib347) |
 | Zohaib Ahmad | Image I/O, tiles, and review of Jazib’s work. |
 | Hassan Liaqat | Queue and POSIX Pthreads pool. |
-| Muhammad Anas Chaudhry | Two neighborhood filters and build evidence, with exact filter ownership to confirm. |
+| Muhammad Anas Chaudhry | Sharpen, Sobel edge detection, and repeatable build evidence. |
 
 ## AI usage
 
