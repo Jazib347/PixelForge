@@ -84,6 +84,17 @@ def test_validation_does_not_echo_password(api):
         assert password not in response.text
 
 
+def test_login_rejects_nul_before_opening_database(monkeypatch):
+    def unexpected_connection():
+        raise AssertionError("Malformed email reached the database")
+
+    monkeypatch.setattr("backend.app.routes.auth.connect", unexpected_connection)
+    with TestClient(create_app(Settings(secrets.token_hex(32)))) as client:
+        response = client.post("/auth/login", json={"email": "user\x00@example.com", "password": PASSWORD})
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Invalid request data"}
+
+
 def test_seed_style_user_can_log_in(api):
     client, _, prefix = api
     email = f"{prefix}@example.invalid"

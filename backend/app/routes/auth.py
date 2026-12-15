@@ -15,6 +15,13 @@ class Login(BaseModel):
     email: str = Field(min_length=1, max_length=254)
     password: SecretStr = Field(min_length=1, max_length=256)
 
+    @field_validator("email")
+    @classmethod
+    def reject_nul(cls, email: str) -> str:
+        if "\x00" in email:
+            raise ValueError("Email contains a null character")
+        return email
+
 
 class Registration(Login):
     email: EmailStr
