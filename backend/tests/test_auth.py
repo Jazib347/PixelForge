@@ -1,9 +1,11 @@
 import secrets
+from io import BytesIO
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
 import pytest
+from PIL import Image
 from fastapi.testclient import TestClient
 
 from backend.app import repositories
@@ -90,3 +92,52 @@ def test_seed_style_user_can_log_in(api):
     with connect() as db:
         repositories.create_user(db, email, bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode())
     assert client.post("/auth/login", json={"email": email, "password": PASSWORD}).status_code == 200
+
+
+def test_owned_results_across_app_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("PIXELFORGE_OUTPUT_ROOT", str(tmp_path))
+    settings = Settings(secrets.token_hex(32))
+    migrate()
+    owners = []
+    try:
+        with TestClient(create_app(settings)) as client:
+            for _ in range(2):
+                login = {"email": secrets.token_hex(8) + "@example.com", "password": secrets.token_hex(16)}
+                registered = client.post("/auth/register", json=login)
+                assert registered.status_code == 201
+                token = client.post("/auth/login", json=login).json()["access_token"]
+                owners.append((registered.json()["id"], {"Authorization": "Bearer " + token}))
+            (user, headers), (_, foreign) = owners
+            assert client.get("/jobs", headers=headers).json() == []
+            Image.new("RGB", (4, 2), "blue").save(tmp_path / "result.png")
+            (tmp_path / "link.png").symlink_to(tmp_path / "result.png")
+            with connect() as db:
+                image = repositories.create_image(db, user, "/private/input.png", "input.png")
+                jobs = []
+                for name in ("result.png", "../result.png", "link.png", "missing.png", None):
+                    job = repositories.create_job(db, user, image.id, "blur", 2, 16)
+                    jobs.append(job.id)
+                    repositories.start_job(db, user, job.id)
+                    if name:
+                        repositories.complete_job(db, user, job.id, output_path=name, processing_ms=1,
+                                          tiles_total=1, tiles_completed=1)
+                    else:
+                        repositories.fail_job(db, user, job.id, error="CORE_ERROR")
+        with TestClient(create_app(settings)) as client:
+            url = f"/jobs/{jobs[0]}/result"
+            assert len(client.get("/jobs", headers=headers).json()) == len(jobs)
+            result = client.get(url, headers=headers)
+            assert result.status_code == 200 and result.headers["content-type"] == "image/png"
+            with Image.open(BytesIO(result.content)) as decoded:
+                assert decoded.getpixel((0, 0)) == (0, 0, 255)
+            assert client.get(url).status_code == 401
+            for response in [client.get(url, headers=foreign)] + [
+                client.get(f"/jobs/{j}/result", headers=headers) for j in jobs[1:] + [2**63 - 1]
+            ]:
+                assert response.status_code == 404 and response.json() == {"detail": "Result not found"}
+    finally:
+        with connect() as db:
+            for user, _ in owners:
+                db.execute("DELETE FROM jobs WHERE user_id=%s", (user,))
+                db.execute("DELETE FROM images WHERE user_id=%s", (user,))
+                db.execute("DELETE FROM users WHERE id=%s", (user,))

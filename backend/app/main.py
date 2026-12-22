@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from .config import Settings
 from .dependencies.auth import current_user_id
 from .routes import auth, history, images
+from .routes import results
 from .services.storage import ImageStorage
 
 
@@ -16,6 +17,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(images.router)
     app.include_router(history.router)
+    app.include_router(results.router)
     app.dependency_overrides[history.current_user_id] = current_user_id
 
     @app.exception_handler(RequestValidationError)
