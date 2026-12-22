@@ -65,6 +65,8 @@ the configured binary supports `--json` and reserve stdout for the result.
 
 OpenAI Codex assisted with the controller, grayscale, isolated and integration test code, proposal, sprint documents, local validation, and GitHub administration. Codex also assisted with the Sprint 2 JSON interface, backend runner, tests, and integration documentation. Teammate authorship and peer approval remain with the contributors.
 
+For Sprint 3, OpenAI Codex assisted Hassan Liaqat with the private gallery, owner-scoped image retrieval, PostgreSQL and Chromium tests, planning notes, and GitHub updates. See the [Sprint 3 review record](docs/retros/sprint-3.md).
+
 ## Licence
 
 Pending team decision.
