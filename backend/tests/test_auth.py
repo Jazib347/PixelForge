@@ -141,3 +141,12 @@ def test_owned_results_across_app_restart(tmp_path, monkeypatch):
                 db.execute("DELETE FROM jobs WHERE user_id=%s", (user,))
                 db.execute("DELETE FROM images WHERE user_id=%s", (user,))
                 db.execute("DELETE FROM users WHERE id=%s", (user,))
+
+
+def test_gallery_entry_point_loads_its_assets(api):
+    client, _, _ = api
+    page = client.get("/gallery")
+    assert page.status_code == 200 and page.url.path == "/gallery/"
+    for asset in ("gallery.css", "gallery.js"):
+        assert asset in page.text
+        assert client.get(f"/gallery/{asset}").status_code == 200
