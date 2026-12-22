@@ -68,3 +68,9 @@ OpenAI Codex assisted with the controller, grayscale, isolated and integration t
 ## Licence
 
 Pending team decision.
+
+## Sprint 3 photo editor
+
+Serve `frontend/` as static files at the same origin as the API. The editor uses the signed-in user's upload ID, sends one `POST /jobs` per processing attempt, and fetches the protected PNG using the returned job ID. See the [six-minute demo and verification guide](docs/sprint-3-demo.md) for route handoffs, launch instructions, checks and release dependencies.
+
+M Jazib Saeed used OpenAI Codex to implement the editor, write and run its checks, and prepare the GitHub handoff. Peer review and team release verification are tracked separately in the Sprint 3 pull requests.

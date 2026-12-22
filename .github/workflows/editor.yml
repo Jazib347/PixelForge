@@ -1,0 +1,22 @@
+name: Sprint 3 editor
+on:
+  pull_request:
+    paths: ['frontend/**', '.github/workflows/editor.yml']
+  push:
+    paths: ['frontend/**', '.github/workflows/editor.yml']
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test frontend/tests/*.test.mjs
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/pf-editor"
+          "$RUNNER_TEMP/pf-editor/bin/pip" install Pillow
+          "$RUNNER_TEMP/pf-editor/bin/python" frontend/tests/browser_check.py --browser "$(command -v google-chrome)"

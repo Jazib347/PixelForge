@@ -1,0 +1,33 @@
+:root { font: 16px/1.55 system-ui,sans-serif; color: #172d33; background: #f1f5f4; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #143337; color: white; display: flex; gap: 2rem; align-items: center; padding: 1rem max(5vw,1rem); flex-wrap: wrap; }
+nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+header a { color: white; text-decoration: none; }
+nav [aria-current] { border-bottom: 2px solid #87dbbd; }
+.brand { font-size: 1.35rem; font-weight: 750; }
+main { max-width: 74rem; padding: 2rem max(4vw,1rem); margin: auto; }
+h1 { font-size: clamp(1.9rem,4vw,3rem); line-height: 1.1; margin: 0 0 1.5rem; }
+.toolbar, form { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; }
+form { max-width: 28rem; flex-direction: column; align-items: stretch; }
+label { display: grid; gap: .3rem; font-weight: 600; }
+button, select, input, .secondary { font: inherit; border-radius: .4rem; padding: .55rem .9rem; min-height: 2.75rem; }
+button { border: 1px solid #18694d; background: #18694d; color: white; font-weight: 650; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+select, input, .secondary { color: #173d37; background: white; border: 1px solid #91aaa4; }
+.secondary { text-decoration: none; display: inline-block; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid #c47610; outline-offset: 3px; }
+.compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+figure { margin: 0; border: 1px solid #c1cecb; background: white; border-radius: .65rem; overflow: hidden; }
+figcaption { padding: .7rem 1rem; font-weight: 650; }
+.frame { min-height: 13rem; aspect-ratio: 4/3; display: grid; place-items: center; padding: .6rem; background: #e6ecea; text-align: center; }
+.frame img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+[role=status]:empty { display: none; }
+@media (max-width: 42rem) {
+  header { gap: .65rem 1rem; }
+  nav { order: 3; width: 100%; }
+  .compare { grid-template-columns: minmax(0,1fr); }
+  input { max-width: 100%; }
+}
+.gallery { display: block; border: 0; width: 100%; min-height: 70vh; background: white; }
