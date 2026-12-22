@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from fastapi.staticfiles import StaticFiles
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +21,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(images.router)
     app.include_router(history.router)
     app.include_router(results.router)
+    app.mount("/gallery", StaticFiles(directory=Path(__file__).with_name("gallery"), html=True), name="gallery")
     app.dependency_overrides[history.current_user_id] = current_user_id
 
     @app.exception_handler(RequestValidationError)
