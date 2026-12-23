@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'feat/**']
+    tags: ['v0.1']
 
 permissions:
   contents: read
@@ -16,7 +17,33 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the JSON parser headers
+        run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
       - name: Build and run isolated tests
         run: make -C os-core test
       - name: Run address and undefined-behavior sanitizers
         run: make -C os-core test-asan
+  isolated-docker:
+    name: Linux isolated Docker build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build core test image
+        run: docker build --target isolated -t pixelforge-core-test os-core
+      - name: Run tests in the container
+        run: docker run --rm pixelforge-core-test
+  backend-runner:
+    name: Python core runner tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Python runner dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pixelforge-venv"
+          "$RUNNER_TEMP/pixelforge-venv/bin/python" -m pip install -r backend/requirements-core.txt
+      - name: Run isolated backend tests
+        run: |
+          "$RUNNER_TEMP/pixelforge-venv/bin/python" -m unittest discover -s backend/tests -p 'test_core_runner.py' -v
+          "$RUNNER_TEMP/pixelforge-venv/bin/python" -m unittest discover -s backend/tests -p 'test_jobs.py' -v

@@ -1,0 +1,39 @@
+name: API and Compose integration
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compose-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      JWT_SECRET: github-actions-pixelforge-test-secret-at-least-32-bytes
+      POSTGRES_PASSWORD: pixelforge-ci-password
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the full app and wait for database migrations
+        run: docker compose up --build --wait -d app
+      - name: Process a real image through the C++ core
+        run: python3 scripts/compose_smoke.py exercise --state "$RUNNER_TEMP/pixelforge-compose-smoke.json"
+      - name: Restart the API and verify persistence and ZIP export
+        run: |
+          docker compose restart app
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/healthz; then break; fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8000/healthz
+          python3 scripts/compose_smoke.py verify-restart --state "$RUNNER_TEMP/pixelforge-compose-smoke.json"
+      - name: Run isolated core tests
+        run: docker compose --profile test run --rm core-tests
+      - name: Run PostgreSQL-backed API and real-core tests
+        run: docker compose --profile test run --rm api-tests
+      - name: Stop the stack and remove CI data
+        if: always()
+        run: docker compose down --volumes --remove-orphans

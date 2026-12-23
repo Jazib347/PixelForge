@@ -8,7 +8,7 @@
 .env
 .env.*
 !.env.example
-
+*.py[cod]
 __pycache__/
 .venv/
 /backend/uploads/
