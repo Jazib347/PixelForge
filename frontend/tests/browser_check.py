@@ -107,7 +107,7 @@ class Handler(SimpleHTTPRequestHandler):
                        for i,j in enumerate(jobs,1)]
             self.reply(200,json.dumps(history).encode())
         elif self.path == '/test/stats':
-            self.reply(200, json.dumps({'jobs':jobs,'gallery':bool(args.gallery_dir)}).encode())
+            self.reply(200, json.dumps({'jobs':jobs,'gallery':bool(args.gallery_dir),'uploadCount':len(uploads)}).encode())
         elif self.path.startswith('/jobs/') and self.path.endswith('/result'):
             if not self.allowed():
                 return
@@ -144,6 +144,9 @@ class Handler(SimpleHTTPRequestHandler):
             uploads.append(field.get_payload(decode=True))
             self.reply(201,json.dumps({'image_id':len(uploads)}).encode())
         elif self.path == '/jobs' and self.allowed():
+            if mode == 'job-failure':
+                mode = ''
+                return self.reply(503)
             if mode in ('expired','missing'):
                 code, mode = (401 if mode == 'expired' else 404), ''
                 return self.reply(code)

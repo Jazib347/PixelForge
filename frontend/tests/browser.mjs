@@ -93,6 +93,16 @@ async function run() {
       el('.batch-items button').click();
       assert(doc().querySelectorAll('.batch-items li').length === 1 &&
         el('.batch-photo strong').textContent === 'second.png', 'Unexpected removal');
+      const uploaded = (await stats()).uploadCount;
+      choose('sharpen');
+      await control('job-failure');
+      el('.batch [type=submit]').click();
+      await until(() => !el('[data-retry]').hidden && !el('[data-retry]').disabled, 'No failed item retry');
+      el('[data-retry]').click();
+      await until(() => el('.batch-status')?.textContent.startsWith('1 completed'), 'Batch retry failed');
+      const retried = await stats();
+      assert(retried.uploadCount === uploaded + 1 && retried.jobs.at(-1).image_id === uploaded + 1,
+        'Retry should reuse the original upload ID');
       assert(doc().documentElement.scrollWidth <= win.innerWidth, 'Batch overflows on mobile');
     }
     if (route === 'gallery') {
@@ -125,12 +135,29 @@ async function run() {
   await until(() => el('.filtered img'), 'New preview missing');
   await pause(900);
   assert(el('.filtered img')?.alt === 'Grayscale result', 'Old result replaced new filter');
+  await control('slow-get');
+  choose('sharpen'); el('.process').click();
+  await until(() => el('[aria-live]')?.textContent === 'Loading result…', 'No in-flight preview');
+  await upload('first');
+  await pause(900);
+  assert(el('.original img')?.alt === 'first.png' && !el('.filtered img'), 'Stale result after switching photos');
   await control('missing');
   choose('blur'); el('.process').click(); await onPage('Upload a photo');
   await upload('second');
   await control('expired');
   choose('sobel'); el('.process').click(); await onPage('Sign in');
   assert(!frame.contentWindow.sessionStorage.getItem('pf.image'), 'Expired session kept image');
+  el('[name=email]').value = 'qa@example.test';
+  el('[name=password]').value = 'fixture';
+  el('form button').click();
+  await onPage('Photo editor');
+  await upload('first');
+  el('#logout').click();
+  await onPage('Sign in');
+  const storage = frame.contentWindow.sessionStorage;
+  for (const key of ['pf.image', 'pf.draft', 'pixelforge.access_token']) {
+    assert(storage.getItem(key) === null, 'Sign out retained ' + key);
+  }
 }
 run().then(() => finish('PASS')).catch(e => finish('FAIL ' + e.message));
 function finish(message) {
