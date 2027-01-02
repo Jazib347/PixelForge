@@ -130,6 +130,10 @@ class Handler(SimpleHTTPRequestHandler):
         elif self.path.startswith('/test/mode/'):
             mode = self.path.split('/')[-1]
             self.reply(200)
+        elif self.path == '/auth/register':
+            payload = json.loads(body)
+            assert payload['password'] == 'fixture-123'
+            self.reply(409 if payload['email'] == 'taken@example.com' else 201, b'{}')
         elif self.path == '/auth/login':
             assert json.loads(body) == {'email':'qa@example.test','password':'fixture'}
             self.reply(200,b'{"access_token":"fixture-only"}')

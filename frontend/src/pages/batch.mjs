@@ -71,7 +71,12 @@ export function mountBatch(root, { request, signal }) {
   let items = [];
   let busy = false;
 
+  function release(item) {
+    if (item.thumbnail) URL.revokeObjectURL(item.thumbnail);
+  }
+
   function refresh() {
+    if (signal.aborted) return;
     list.replaceChildren();
     for (const item of items) {
       const row = document.createElement('li');
@@ -80,7 +85,33 @@ export function mountBatch(root, { request, signal }) {
       const state = document.createElement('span');
       state.className = 'batch-item-state';
       state.textContent = item.status === 'completed' ? `Completed · job ${item.jobId}` : item.status;
-      row.append(name, state);
+      const photo = document.createElement('div');
+      photo.className = 'batch-photo';
+      if (item.thumbnail) {
+        const img = new Image();
+        img.alt = '';
+        img.src = item.thumbnail;
+        img.onerror = () => { img.hidden = true; };
+        photo.append(img);
+      }
+      photo.append(name);
+      row.append(photo, state);
+      if (!busy && item.status !== 'completed') {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'secondary';
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', 'Remove ' + item.file.name);
+        remove.onclick = () => {
+          const index = items.indexOf(item);
+          if (index < 0 || busy) return;
+          release(item);
+          items.splice(index, 1);
+          refresh();
+          (list.children[index]?.querySelector('button') || input).focus();
+        };
+        row.append(remove);
+      }
       if (item.error) {
         const detail = document.createElement('span');
         detail.className = 'batch-item-error';
@@ -100,11 +131,14 @@ export function mountBatch(root, { request, signal }) {
   }
 
   input.onchange = () => {
+    if (busy) return;
+    items.forEach(release);
     items = Array.from(input.files || []).map((file, index) => {
       const valid = validUpload({ id: 1, blob: file });
       const accepted = valid && index < MAX_BATCH_FILES;
       return {
         file,
+        thumbnail: accepted ? URL.createObjectURL(file) : null,
         imageId: null,
         status: accepted ? 'pending' : 'failed',
         error: !valid ? 'Choose a nonempty PNG or JPEG file.'
@@ -119,6 +153,7 @@ export function mountBatch(root, { request, signal }) {
   filter.onchange = refresh;
 
   async function processItem(item) {
+    signal.throwIfAborted();
     if (!item.imageId) {
       const formData = new FormData();
       formData.append('file', item.file, item.file.name);
@@ -159,6 +194,7 @@ export function mountBatch(root, { request, signal }) {
   retry.onclick = () => { void start(true); };
   refresh();
   return () => {
+    items.forEach(release);
     form.onsubmit = null;
     input.onchange = null;
     filter.onchange = null;

@@ -74,9 +74,21 @@ async function selectImage(selected, signal) {
 }
 
 function renderForm(route, signal) {
-  const login = route === 'login';
-  page.innerHTML = login
-    ? '<h1>Sign in</h1><form><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button>Sign in</button><p role="status"></p></form>'
+  const signup = route === 'register';
+  const account = signup || route === 'login';
+  const action = signup ? 'Create account' : 'Sign in';
+  page.innerHTML = account
+    ? `<section class="account">
+        <h1>${action}</h1>
+        <form>
+          <label>Email<input type="email" name="email" autocomplete="username" required maxlength="254"></label>
+          <label>Password<input type="password" name="password" autocomplete="${signup ? 'new-password' : 'current-password'}"
+            ${signup ? 'minlength="8" aria-describedby="password-help"' : ''} required></label>
+          ${signup ? '<small id="password-help">Use at least 8 characters and at most 72 bytes.</small>' : ''}
+          <button>${action}</button><p role="status"></p>
+        </form>
+        <a href="${signup ? '#/login' : '#/register'}">${signup ? 'Already registered? Sign in' : 'Create account'}</a>
+      </section>`
     : '<h1>Upload a photo</h1><form><label>PNG or JPEG<input type="file" name="file" accept="image/png,image/jpeg" required></label><button>Upload and edit</button><p role="status"></p></form>';
   const form = page.querySelector('form');
   form.onsubmit = async event => {
@@ -85,10 +97,20 @@ function renderForm(route, signal) {
     if (button.disabled) return;
     button.disabled = true;
     const status = form.querySelector('[role=status]');
-    status.textContent = login ? 'Signing in…' : 'Uploading…';
+    status.textContent = signup ? 'Creating account…' : account ? 'Signing in…' : 'Uploading…';
     const fields = new FormData(form);
     try {
-      if (login) {
+      if (signup) {
+        if (new TextEncoder().encode(fields.get('password')).length > 72) {
+          status.textContent = 'Password exceeds 72 bytes. Try a shorter password.';
+          return;
+        }
+        await request('/auth/register', { method:'POST', signal,
+          headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.fromEntries(fields)) });
+        if (signal.aborted) return;
+        announce('Account created. Sign in with your new password.');
+        navigate('login');
+      } else if (account) {
         const response = await request('/auth/login', { method:'POST', signal,
           headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.fromEntries(fields)) });
         const {access_token} = await response.json();
@@ -106,7 +128,14 @@ function renderForm(route, signal) {
         await selectImage({id:image_id, name:file.name, blob:file}, signal);
       }
     } catch (err) {
-      if (!signal.aborted) status.textContent = login
+      if (signal.aborted) return;
+      if (signup) {
+        status.textContent = err.status === 409 ? 'This email is already registered. Sign in instead.'
+          : err.status === 422 ? 'Check your email and password and try again.'
+          : 'Could not create an account. Try again.';
+        return;
+      }
+      status.textContent = account
         ? 'Sign-in failed. Check your email and password, then retry.'
         : 'Upload failed. Choose a PNG or JPEG and retry.';
     } finally {
@@ -123,12 +152,13 @@ function render() {
   const {signal} = controller;
   let route = location.hash.slice(2) || 'editor';
   const signedIn = !!store.getItem(keys.token);
-  if (!signedIn && route !== 'login') {
+  const authRoute = route === 'login' || route === 'register';
+  if (!signedIn && !authRoute) {
     returnTo = ['editor','upload','gallery','batch'].includes(route) ? route : 'editor';
     location.replace('#/login');
     return;
   }
-  if (signedIn && route === 'login') { navigate('editor'); return; }
+  if (signedIn && authRoute) { navigate('editor'); return; }
   logout.hidden = !signedIn;
   document.querySelector('nav').hidden = !signedIn;
   document.querySelectorAll('nav a').forEach(link => {
@@ -144,7 +174,7 @@ function render() {
         catch { store.removeItem(keys.draft); announce('This filter selection will last until refresh.'); }
       }
     }, missing: () => {resetImage(); announce('That photo is unavailable. Choose another image.'); navigate('upload');}});
-  } else if (route === 'upload' || route === 'login') {
+  } else if (route === 'upload' || authRoute) {
     renderForm(route, signal);
   } else {
     const title = {batch:'Batch processing', gallery:'Gallery'}[route] || 'Page unavailable';
