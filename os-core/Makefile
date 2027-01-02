@@ -51,7 +51,11 @@ $(BUILD_DIR)/pixelforge-json-fixture: $(CORE) tests/cli_doubles.cpp $(HEADERS) |
 test-json-fixture: $(BUILD_DIR)/pixelforge-json-fixture
 	python3 tests/test_json_mode.py --fixture $(BUILD_DIR)/pixelforge-json-fixture
 
-test: $(BUILD_DIR)/test-grayscale $(BUILD_DIR)/test-sharpen $(BUILD_DIR)/test-edge-detection $(BUILD_DIR)/test-output $(BUILD_DIR)/test-cli-isolated test-json-fixture
+$(BUILD_DIR)/test-pool-metrics: src/task_queue.cpp src/thread_pool.cpp tests/test_pool_metrics.cpp $(HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CORE_FLAGS) $(CXXFLAGS) -pthread $(filter %.cpp,$^) $(LDFLAGS) $(LDLIBS) -o $@
+
+test: $(BUILD_DIR)/test-pool-metrics $(BUILD_DIR)/test-grayscale $(BUILD_DIR)/test-sharpen $(BUILD_DIR)/test-edge-detection $(BUILD_DIR)/test-output $(BUILD_DIR)/test-cli-isolated test-json-fixture
+	timeout 30s $(BUILD_DIR)/test-pool-metrics
 	$(BUILD_DIR)/test-grayscale
 	$(BUILD_DIR)/test-sharpen
 	$(BUILD_DIR)/test-edge-detection

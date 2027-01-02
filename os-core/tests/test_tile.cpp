@@ -36,6 +36,7 @@ void run() {
     check_tile(check_coverage(1, 1, 1, 1).front(), {0, 0, 1, 1});
     check_tile(check_coverage(2, 3, 10, 1).front(), {0, 0, 2, 3});
     check_tile(check_coverage(6, 9, 3, 6).back(), {3, 6, 6, 9});
+    check_coverage(5, 3, 2, 6);
     const auto partial = check_coverage(7, 5, 3, 6);
     const std::vector<Tile> expected{
         {0, 0, 3, 3}, {3, 0, 6, 3}, {6, 0, 7, 3},

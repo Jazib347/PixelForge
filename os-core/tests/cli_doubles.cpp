@@ -45,6 +45,8 @@ std::vector<Tile> make_tiles(std::size_t width, std::size_t height, std::size_t 
 }
 
 struct ThreadPool::State {
+    TileMetrics counts;
+    bool finished = false;
     std::vector<std::function<void()>> tasks;
 };
 
@@ -58,6 +60,9 @@ ThreadPool::~ThreadPool() noexcept
 void ThreadPool::submit(std::function<void()> task)
 {
     state_->tasks.push_back(std::move(task));
+    if (state_->finished) state_->counts = {};
+    state_->finished = false;
+    ++state_->counts.tiles_total;
 }
 
 void ThreadPool::wait_idle()
@@ -66,12 +71,19 @@ void ThreadPool::wait_idle()
     for (auto& task : state_->tasks) {
         try {
             task();
+            ++state_->counts.tiles_completed;
         } catch (...) {
             if (!failure) failure = std::current_exception();
         }
     }
     state_->tasks.clear();
+    state_->finished = true;
     if (failure) std::rethrow_exception(failure);
+}
+
+TileMetrics ThreadPool::metrics() const
+{
+    return state_->counts;
 }
 
 void ThreadPool::shutdown()

@@ -5,7 +5,7 @@
 #include "thread_pool.hpp"
 
 #include <array>
-#include <atomic>
+#include <exception>
 #include <charconv>
 #include <chrono>
 #include <filesystem>
@@ -136,32 +136,33 @@ std::pair<std::size_t, std::size_t> process(const Options& options, JobStats& st
     Image destination{source.width, source.height, std::vector<std::uint8_t>(source.pixels.size())};
     const auto tiles = make_tiles(source.width, source.height, options.tile_size);
     stats.tiles_total = tiles.size();
-    std::atomic<std::size_t> completed{0};
     using Clock = std::chrono::steady_clock;
+    stage = pool_stage;
+    ThreadPool pool(options.threads);
+    stage = process_stage;
+    const auto start = Clock::now();
+    std::exception_ptr failure;
     try {
-        // Pool teardown joins workers before the buffers or counter leave scope.
-        stage = pool_stage;
-        ThreadPool pool(options.threads);
-        stage = process_stage;
-        const auto start = Clock::now();
-        try {
-            for (const Tile& tile : tiles) {
-                pool.submit([&, tile] {
-                    options.filter(source, destination, tile);
-                    completed.fetch_add(1, std::memory_order_relaxed);
-                });
-            }
-            pool.wait_idle();
-        } catch (...) {
-            stats.processing_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-            throw;
+        // Each worker reads the same source and writes only its copied tile's rectangle.
+        for (const Tile& tile : tiles) {
+            pool.submit([&, tile] { options.filter(source, destination, tile); });
         }
-        stats.processing_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     } catch (...) {
-        stats.tiles_completed = completed.load(std::memory_order_relaxed);
-        throw;
+        failure = std::current_exception();
     }
-    stats.tiles_completed = completed.load(std::memory_order_relaxed);
+    // Drain accepted work even when submission stopped part way through the image.
+    try {
+        pool.wait_idle();
+    } catch (...) {
+        if (!failure) failure = std::current_exception();
+    }
+    stats.processing_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    const auto counts = pool.metrics();
+    stats.tiles_completed = counts.tiles_completed;
+    if (failure) std::rethrow_exception(failure);
+    if (counts.tiles_total != stats.tiles_total || counts.tiles_completed != stats.tiles_total) {
+        throw std::runtime_error("incomplete tile batch");
+    }
 
     stage = write_stage;
     publish_image(options.output, destination);

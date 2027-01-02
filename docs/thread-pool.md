@@ -139,3 +139,12 @@ check the queue and completion invariants.
 
 AI assistance disclosure for submission. ChatGPT assisted with the
 implementation, tests and documentation.
+
+## Counting a batch
+
+The controller reports the number of planned tiles in JSON. The queue counts
+accepted tasks and successful callbacks under its mutex. Even if a submission
+fails, the controller drains previously accepted tasks and reads the snapshot
+before returning an error. No partial image is published. The first accepted
+task after an idle wait resets the counters for the next batch.
+Run `make -C os-core test` for the blocked worker, failure and reset checks.

@@ -9,6 +9,8 @@
 
 namespace pixelforge {
 
+struct TileMetrics;
+
 class TaskQueue {
 public:
     using Task = std::function<void()>;
@@ -30,6 +32,7 @@ public:
     // Waits for every queued and claimed task. One waiter consumes the first
     // recorded exception, if any.
     void wait_idle();
+    TileMetrics metrics();
     void close() noexcept;
 
 private:
@@ -38,7 +41,9 @@ private:
     pthread_cond_t idle_;
     std::queue<Task> tasks_;
     std::size_t active_ = 0;
+    std::size_t total_ = 0;
     std::size_t completed_ = 0;
+    bool batch_finished_ = false;
     bool closed_ = false;
     std::exception_ptr failure_;
 };
