@@ -1,0 +1,10 @@
+{
+  "name": "PixelForge",
+  "image": "mcr.microsoft.com/devcontainers/universal:linux",
+  "remoteUser": "codespace",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "PixelForge", "onAutoForward": "notify", "protocol": "http" }
+  },
+  "postStartCommand": "bash scripts/start.sh"
+}

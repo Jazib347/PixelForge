@@ -16,7 +16,13 @@ jobs:
         with:
           node-version: '22'
       - run: node --test frontend/tests/*.test.mjs
-      - run: |
+      - name: Build the real photo processor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nlohmann-json3-dev
+          make -C os-core
+      - name: Compare all four browser previews with C++ output
+        run: |
           python3 -m venv "$RUNNER_TEMP/pf-editor"
           "$RUNNER_TEMP/pf-editor/bin/pip" install Pillow
-          "$RUNNER_TEMP/pf-editor/bin/python" frontend/tests/browser_check.py --browser "$(command -v google-chrome)"
+          "$RUNNER_TEMP/pf-editor/bin/python" frontend/tests/browser_check.py --core os-core/pixelforge --gallery-dir backend/app/gallery --browser "$(command -v google-chrome)"
