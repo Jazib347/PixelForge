@@ -50,7 +50,7 @@ def api():
     runner = CoreRunner(Path(PRODUCTION_BINARY), uploads, outputs, timeout_seconds=20)
     app = create_app(settings, core_runner=runner)
     prefix = "e2e-" + secrets.token_hex(8)
-    emails = [f"{prefix}-{role}@example.invalid" for role in ("owner", "other")]
+    emails = [f"{prefix}-{role}@example.com" for role in ("owner", "other")]
     try:
         with TestClient(app) as client:
             owner = client.post("/auth/register", json={

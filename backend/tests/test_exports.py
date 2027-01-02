@@ -37,12 +37,14 @@ def test_zip_contains_selected_results_under_unique_safe_names(monkeypatch):
         archive.close()
 
 
-def test_missing_or_foreign_result_rejects_whole_selection_and_closes_prior_stream(monkeypatch):
+def test_foreign_or_unfinished_result_rejects_whole_selection_and_closes_prior_stream(monkeypatch):
     first = _result(b"png-one")
 
     def open_result(_owner_id, job_id):
         if job_id == 1:
             return first
+        # The owner-scoped result lookup uses the same unavailable response for
+        # an ownership mismatch and a job that has not reached completed.
         raise ResultUnavailable
 
     monkeypatch.setattr(exports, "open_owned_result", open_result)

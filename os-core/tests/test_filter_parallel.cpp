@@ -30,14 +30,21 @@ Image process(const Image& source, Filter filter, std::size_t workers, std::size
 int main()
 {
     try {
-        Image source{7, 5, std::vector<std::uint8_t>(105)};
+        // Odd width and height ensure the edge tiles cover partial rows and columns.
+        constexpr std::size_t width = 7;
+        constexpr std::size_t height = 5;
+        Image source{width, height, std::vector<std::uint8_t>(width * height * 3)};
         for (std::size_t i = 0; i < source.pixels.size(); ++i)
             source.pixels[i] = static_cast<std::uint8_t>((i * 53 + i / 3 * 17) % 256);
 
         for (const auto filter : {sharpen, sobel}) {
             const auto single = process(source, filter, 1, 7);
+            require(single.width == width && single.height == height,
+                    "single-worker filter changed odd image dimensions");
             for (const auto tile_size : {1U, 2U, 3U, 7U}) {
                 const auto parallel = process(source, filter, 4, tile_size);
+                require(parallel.width == width && parallel.height == height,
+                        "parallel filter changed odd image dimensions");
                 require(single.pixels == parallel.pixels,
                         "filter output changed with thread count or tile size");
             }

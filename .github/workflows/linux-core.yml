@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'feat/**']
-    tags: ['v0.1']
+    tags: ['v0.1', 'v1.0']
 
 permissions:
   contents: read
@@ -18,9 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the JSON parser headers
-        run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
+        run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev python3-pil
       - name: Build and run isolated tests
         run: make -C os-core test
+      - name: Run production integration tests
+        run: make -C os-core test-integration
       - name: Run address and undefined-behavior sanitizers
         run: make -C os-core test-asan
   isolated-docker:

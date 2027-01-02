@@ -105,3 +105,12 @@ resubmitting completed ones. The Gallery ZIP action calls the owner-checked
 returning a safe archive. Compose CI starts the real app, exercises a C++ job,
 restarts the API, and verifies that the database and private files remain
 available.
+
+Pull requests run the core and full Compose checks. The Linux core workflow
+also runs `make -C os-core test-integration` with the JSON headers and Pillow
+installed; a nonzero test command fails its job. Pushing the `v1.0` tag runs
+both the production core integration checks and the Compose smoke, restart,
+API and core tests. This repository configures reproducible build and test
+workflows; it does not configure a public deployment. See the [Sprint 4 final
+handoff](docs/sprint-4-final.md) for the exact coverage and remaining release
+steps.

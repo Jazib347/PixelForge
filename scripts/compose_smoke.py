@@ -47,7 +47,7 @@ def json_call(base: str, path: str, *, method: str = "GET", token: str | None = 
 
 def register_and_login(base: str, email: str | None = None, password: str | None = None) -> tuple[str, str, str]:
     new_account = email is None
-    email = email or f"compose-{secrets.token_hex(8)}@example.invalid"
+    email = email or f"compose-{secrets.token_hex(8)}@example.com"
     password = password or secrets.token_urlsafe(24)
     if new_account:
         json_call(base, "/auth/register", method="POST", value={"email": email, "password": password})

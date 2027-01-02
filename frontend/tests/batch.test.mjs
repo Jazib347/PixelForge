@@ -2,25 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_PARALLEL_JOBS, runBatch } from '../src/pages/batch.mjs';
 
-test('batch processing respects its concurrency bound and reports only confirmed success', async () => {
-  const items = Array.from({ length: 5 }, (_, index) => ({ id: index + 1, status: 'pending', jobId: null }));
+test('three-photo batch respects the two-job bound and retries only its controlled failure', async () => {
+  const items = Array.from({ length: 3 }, (_, index) => ({ id: index + 1, status: 'pending', jobId: null }));
   let active = 0;
   let maximum = 0;
-  const updates = [];
+  const attempted = [];
   await runBatch(items, async item => {
+    attempted.push(item.id);
     active += 1;
     maximum = Math.max(maximum, active);
     await new Promise(resolve => setTimeout(resolve, 5));
     active -= 1;
-    if (item.id === 3) throw new Error('controlled failure');
+    if (item.id === 2 && attempted.filter(id => id === 2).length === 1) {
+      throw new Error('controlled failure');
+    }
     return { status: 'completed', jobId: item.id + 100 };
-  }, { concurrency: MAX_PARALLEL_JOBS, onUpdate: (_all, item) => updates.push(item.status) });
+  }, { concurrency: MAX_PARALLEL_JOBS });
 
   assert.equal(maximum, 2);
-  assert.deepEqual(items.map(item => item.status), ['completed', 'completed', 'failed', 'completed', 'completed']);
-  assert.deepEqual(items.map(item => item.jobId), [101, 102, null, 104, 105]);
-  assert.equal(updates.filter(state => state === 'running').length, 5);
-  assert.equal(updates.filter(state => state === 'completed').length, 4);
+  assert.deepEqual(items.map(item => item.status), ['completed', 'failed', 'completed']);
+  assert.deepEqual(items.map(item => item.jobId), [101, null, 103]);
+
+  await runBatch(items, async item => {
+    attempted.push(item.id);
+    return { status: 'completed', jobId: item.id + 100 };
+  }, { retryFailed: true, concurrency: MAX_PARALLEL_JOBS });
+
+  assert.deepEqual(attempted.sort((a, b) => a - b), [1, 2, 2, 3]);
+  assert.deepEqual(items.map(item => item.status), ['completed', 'completed', 'completed']);
+  assert.deepEqual(items.map(item => item.jobId), [101, 102, 103]);
 });
 
 test('retry targets only failed items and does not duplicate completed jobs', async () => {

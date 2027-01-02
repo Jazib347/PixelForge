@@ -2,6 +2,8 @@
 import argparse
 import io
 import json
+import os
+import signal
 import shutil
 import subprocess
 import tempfile
@@ -155,13 +157,31 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(FRONTEND)
         cmd = [args.browser]
         if 'MiniBrowser' not in args.browser:
             cmd += ['--headless','--disable-gpu','--disable-dev-shm-usage','--user-data-dir=' + profile]
-        browser = subprocess.Popen(cmd+[url])
+        browser = subprocess.Popen(cmd+[url], start_new_session=(os.name == 'posix'))
         try:
             if not done.wait(50):
                 raise SystemExit('Browser check timed out; browser exit: ' + str(browser.poll()))
         finally:
-            browser.terminate()
-            browser.wait(timeout=10)
+            if os.name == 'posix':
+                # Chrome can leave renderer processes writing into the profile
+                # after its launcher exits. Stop the whole process group first.
+                try:
+                    os.killpg(browser.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+            elif browser.poll() is None:
+                browser.terminate()
+            try:
+                browser.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                if os.name == 'posix':
+                    try:
+                        os.killpg(browser.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    browser.kill()
+                browser.wait(timeout=10)
     print(verdict[0], '- core PNG comparisons' if args.core else '- HTTP fixture PNG comparisons')
     if verdict[0] != 'PASS':
         raise SystemExit(1)
