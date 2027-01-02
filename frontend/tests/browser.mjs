@@ -38,6 +38,16 @@ async function pixels(img) {
 }
 async function run() {
   await onPage('Sign in');
+  el('a[href="#/register"]').click();
+  await onPage('Create account');
+  el('[name=email]').value = 'taken@example.com';
+  el('[name=password]').value = 'fixture-123';
+  el('form button').click();
+  await until(() => el('form [role=status]')?.textContent.includes('already registered'), 'Duplicate email');
+  el('[name=email]').value = 'new@example.com';
+  el('form button').click();
+  await onPage('Sign in');
+  assert(el('#notice').textContent.includes('Account created'), 'Registration confirmation');
   el('[name=email]').value = 'qa@example.test';
   el('[name=password]').value = 'fixture';
   el('form button').click();
@@ -65,10 +75,36 @@ async function run() {
     initial.jobs.slice(1).every(j => j.image_id === 2), 'Wrong image ID or duplicate submission');
   frame.style.width = '1000px';
   await until(() => el('.original').getBoundingClientRect().top === el('.filtered').getBoundingClientRect().top, 'Desktop layout');
-  frame.style.width = '375px';
+  frame.style.width = '360px';
   await until(() => el('.original').getBoundingClientRect().bottom <= el('.filtered').getBoundingClientRect().top, 'Mobile layout');
   for (const [route,title] of [['batch','Batch processing'], ['gallery','Gallery']]) {
     el('a[href="#/' + route + '"]').click(); await onPage(title);
+    if (route === 'batch') {
+      const win = frame.contentWindow;
+      const transfer = new win.DataTransfer();
+      const blob = await (await fetch('/test/source/first')).blob();
+      for (const name of ['first.png', 'second.png']) {
+        transfer.items.add(new win.File([blob], name, {type:'image/png'}));
+      }
+      const input = el('[name=photos]');
+      input.files = transfer.files;
+      input.dispatchEvent(new win.Event('change'));
+      await until(() => el('.batch-photo img')?.naturalWidth, 'Batch thumbnail');
+      el('.batch-items button').click();
+      assert(doc().querySelectorAll('.batch-items li').length === 1 &&
+        el('.batch-photo strong').textContent === 'second.png', 'Unexpected removal');
+      const uploaded = (await stats()).uploadCount;
+      choose('sharpen');
+      await control('job-failure');
+      el('.batch [type=submit]').click();
+      await until(() => !el('[data-retry]').hidden && !el('[data-retry]').disabled, 'No failed item retry');
+      el('[data-retry]').click();
+      await until(() => el('.batch-status')?.textContent.startsWith('1 completed'), 'Batch retry failed');
+      const retried = await stats();
+      assert(retried.uploadCount === uploaded + 1 && retried.jobs.at(-1).image_id === uploaded + 1,
+        'Retry should reuse the original upload ID');
+      assert(doc().documentElement.scrollWidth <= win.innerWidth, 'Batch overflows on mobile');
+    }
     if (route === 'gallery') {
       if (initial.gallery) {
         const gallery = () => el('iframe.gallery')?.contentDocument;
@@ -99,12 +135,29 @@ async function run() {
   await until(() => el('.filtered img'), 'New preview missing');
   await pause(900);
   assert(el('.filtered img')?.alt === 'Grayscale result', 'Old result replaced new filter');
+  await control('slow-get');
+  choose('sharpen'); el('.process').click();
+  await until(() => el('[aria-live]')?.textContent === 'Loading result…', 'No in-flight preview');
+  await upload('first');
+  await pause(900);
+  assert(el('.original img')?.alt === 'first.png' && !el('.filtered img'), 'Stale result after switching photos');
   await control('missing');
   choose('blur'); el('.process').click(); await onPage('Upload a photo');
   await upload('second');
   await control('expired');
   choose('sobel'); el('.process').click(); await onPage('Sign in');
   assert(!frame.contentWindow.sessionStorage.getItem('pf.image'), 'Expired session kept image');
+  el('[name=email]').value = 'qa@example.test';
+  el('[name=password]').value = 'fixture';
+  el('form button').click();
+  await onPage('Photo editor');
+  await upload('first');
+  el('#logout').click();
+  await onPage('Sign in');
+  const storage = frame.contentWindow.sessionStorage;
+  for (const key of ['pf.image', 'pf.draft', 'pixelforge.access_token']) {
+    assert(storage.getItem(key) === null, 'Sign out retained ' + key);
+  }
 }
 run().then(() => finish('PASS')).catch(e => finish('FAIL ' + e.message));
 function finish(message) {

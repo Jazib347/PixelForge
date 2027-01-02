@@ -9,6 +9,10 @@
 #include <iostream>
 #include <limits>
 
+#ifdef __linux__
+#include <sys/stat.h>
+#endif
+
 namespace {
 using namespace pixelforge;
 using pixelforge::detail::image_byte_count;
@@ -45,6 +49,20 @@ void run(const fs::path& dir) {
     require(loaded.pixels == tiny.pixels, "round-trip RGB values");
 
     require_error<std::runtime_error>([&] { load_image((dir / "no-such-file.png").u8string()); }, "cannot open input");
+    require_error<std::runtime_error>([&] { load_image(dir.u8string()); }, "regular file");
+#ifdef __linux__
+    const auto fifo = dir / "image-pipe.png";
+    fs::remove(fifo);
+    require(mkfifo(fifo.c_str(), 0600) == 0, "could not create test FIFO");
+    require_error<std::runtime_error>([&] { load_image(fifo.u8string()); }, "regular file");
+    fs::remove(fifo);
+
+    const auto too_large = dir / "too-large.png";
+    std::ofstream{too_large, std::ios::binary}.close();
+    fs::resize_file(too_large, 128ULL * 1024 * 1024 + 1);
+    require_error<std::runtime_error>([&] { load_image(too_large.u8string()); }, "exceeds 128 MiB");
+    fs::remove(too_large);
+#endif
     const auto empty = dir / "empty.png";
     std::ofstream{empty, std::ios::binary}.close();
     require_error<std::runtime_error>([&] { load_image(empty.u8string()); }, "empty");

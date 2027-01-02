@@ -1,6 +1,51 @@
 # PixelForge
 
-PixelForge is a proposed web service for student photographers and campus content teams to filter photo batches. Sprint 1 covers the standalone P9 Standard Linux core. Public URL, final demo video, and deployment results are pending later milestones.
+PixelForge applies grayscale, blur, sharpen and edge detection to PNG and JPEG photos.
+Process one photo or a batch, compare the result and download selected files as a ZIP.
+
+## Run in GitHub Codespaces
+
+[Open PixelForge in Codespaces](https://codespaces.new/Jazib347/PixelForge)
+
+1. Choose `main` and create the Codespace. The first build downloads
+   Docker images, compiles the C++ engine and sets up PostgreSQL.
+2. When the app is healthy, open **Ports → 8000 → Open in Browser**. Keep the port private.
+3. Choose **Create account**, enter a valid email and a new password of at least
+   eight characters, then sign in. Select **Upload**, choose a PNG or JPEG,
+   select a filter and press **Process image**.
+4. Open **Batch** to preview and remove files before processing. In **Gallery**
+   select completed results and choose **Download selected as ZIP**.
+
+If startup is still running, wait for it to finish. To start manually or rebuild
+after editing, run this in the repository terminal:
+
+```bash
+bash scripts/start.sh
+```
+
+Check `docker compose ps` or `docker compose logs --tail=60 app postgres` if
+the port does not open. The launcher creates an ignored private `.env` on
+first use and preserves it across restarts. Keep it with the same database
+volume. Stop with `docker compose down`. Download important results before
+deleting or rebuilding the Codespace. A sleeping Codespace does not serve
+the app publicly.
+
+## How a photo is processed
+
+```mermaid
+flowchart LR
+    UI[Browser on port 8000] --> API[FastAPI]
+    API --> DB[(PostgreSQL)]
+    API --> Files[Private uploads and results]
+    API -->|JSON input| Core[C++ child process]
+    Core --> Pool[Pthreads tile workers]
+    Pool -->|Completed PNG| Files
+    Core -->|Job statistics| API
+```
+
+See the [worker timing graph](docs/benchmark.md), [Sprint 3 review](docs/retros/sprint-3.md)
+and [Sprint 4 review](docs/retros/sprint-4.md). The browser runs up to two jobs at
+once. Each image job uses its own worker pool.
 
 ## Sprint 1
 
@@ -59,8 +104,7 @@ The authenticated API contract and runnable request examples are in
 through Compose:
 
 ```bash
-cp .env.example .env
-docker compose up --build --wait
+bash scripts/start.sh
 # Open http://localhost:8000
 docker compose --profile test run --rm core-tests
 docker compose --profile test run --rm api-tests
@@ -78,11 +122,16 @@ deploying.
 | Member | Contribution or planned handoff |
 | --- | --- |
 | M Jazib Saeed | Team lead, Sprint 1 Scrum Master, controller, grayscale, planning and delivery. [GitHub](https://github.com/Jazib347) |
-| Zohaib Ahmad | Image I/O, tiles, and review of Jazib’s work. |
-| Hassan Liaqat | Queue and POSIX Pthreads pool. |
-| Muhammad Anas Chaudhry | Sharpen, Sobel edge detection, and repeatable build evidence. |
+| [Zohaib Ahmad](https://github.com/Zohaib-Ahmad707) | Image I/O, tiles, and review of Jazib’s work. |
+| [Hassan Liaqat](https://github.com/Hassan-cloud173) | Queue and POSIX Pthreads pool. |
+| [Muhammad Anas Chaudhry](https://github.com/anasdev-byte) | Sharpen, Sobel edge detection, and repeatable build evidence. |
 
 ## AI usage
+
+OpenAI Codex implemented the final worker-count integration, regression tests,
+benchmark, signup and batch preview changes, Codespaces startup and technical
+notes using the authorized Hassan and Jazib connections. The publishing accounts
+do not establish independent authorship or peer review.
 
 OpenAI Codex assisted with the controller, grayscale, isolated and integration test code, proposal, sprint documents, local validation, and GitHub administration. Codex also assisted with the Sprint 2 JSON interface, backend runner, tests, and integration documentation. Teammate authorship and peer approval remain with the contributors.
 OpenAI Codex assisted Muhammad Anas Chaudhry with the Sprint 3 batch flow,

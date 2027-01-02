@@ -45,3 +45,17 @@ figcaption { padding: .7rem 1rem; font-weight: 650; }
   .gallery-heading { align-items: flex-start; flex-direction: column; }
   .batch-items li { grid-template-columns: minmax(0,1fr); }
 }
+.account { margin: clamp(1rem,7vh,5rem) auto; padding: clamp(1rem,4vw,2.25rem); max-width: 29rem; background: white; border: 1px solid #c1cecb; border-radius: .8rem; }
+.account a { display: inline-block; margin-top: 1.25rem; color: #12523c; }
+.account small { margin-top: -.65rem; }
+.account [role=status] { color: #9a2e22; margin: 0; }
+input, select, label, .batch input[type=file] { min-width: 0; max-width: 100%; }
+.batch-items li { grid-template-columns: minmax(0,1fr) auto auto; align-items: center; }
+.batch-photo { display: flex; gap: .85rem; align-items: center; overflow-wrap: anywhere; }
+.batch-photo img { height: 3.5rem; width: 3.5rem; object-fit: cover; border-radius: .4rem; }
+@media (max-width: 42rem) {
+  .batch-items li { grid-template-columns: minmax(0,1fr) auto; }
+  .batch-photo { grid-column: 1 / -1; }
+  nav { gap: .8rem; }
+  .toolbar > * { min-width: 0; max-width: 100%; }
+}

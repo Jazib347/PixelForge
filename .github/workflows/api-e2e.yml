@@ -19,7 +19,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start the full app and wait for database migrations
-        run: docker compose up --build --wait -d app
+        run: |
+          bash scripts/start.sh
+          test "$(stat -c %a .env)" = 600
+          initial=$(sha256sum .env)
+          bash scripts/start.sh
+          test "$initial" = "$(sha256sum .env)"
+          curl -fsS http://127.0.0.1:8000/ | grep -q PixelForge
       - name: Process a real image through the C++ core
         run: python3 scripts/compose_smoke.py exercise --state "$RUNNER_TEMP/pixelforge-compose-smoke.json"
       - name: Restart the API and verify persistence and ZIP export

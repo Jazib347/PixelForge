@@ -6,6 +6,11 @@
 
 namespace pixelforge {
 
+struct TileMetrics {
+    std::size_t tiles_total = 0;
+    std::size_t tiles_completed = 0;
+};
+
 class ThreadPool {
 public:
     explicit ThreadPool(std::size_t threads);
@@ -17,6 +22,9 @@ public:
     void submit(std::function<void()> task);
     // Wait for queued and active work, then consume and rethrow the first failure.
     void wait_idle();
+    // After wait_idle (including a throw), the snapshot stays valid until
+    // the first accepted task of the next batch.
+    TileMetrics metrics() const;
     void shutdown();
 
 private:
