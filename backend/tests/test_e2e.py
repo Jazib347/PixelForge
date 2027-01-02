@@ -37,7 +37,7 @@ def _png_fixture() -> bytes:
 
 
 @pytest.fixture
-def api():
+def api(monkeypatch):
     if not PRODUCTION_BINARY:
         pytest.skip("production core binary is not configured")
     migrate()
@@ -46,6 +46,7 @@ def api():
     uploads, outputs = root / "uploads", root / "outputs"
     uploads.mkdir()
     outputs.mkdir()
+    monkeypatch.setenv("PIXELFORGE_OUTPUT_ROOT", str(outputs))
     settings = Settings(secrets.token_hex(32), upload_root=uploads)
     runner = CoreRunner(Path(PRODUCTION_BINARY), uploads, outputs, timeout_seconds=20)
     app = create_app(settings, core_runner=runner)
@@ -130,6 +131,13 @@ def test_authenticated_upload_job_result_and_failure_state(api):
     assert saved.tiles_total == saved.tiles_completed == 6
     assert client.get(f"/jobs/{job_id}", headers=other_headers).status_code == 404
 
+    path = f"/jobs/{job_id}/result"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=other_headers).status_code == 404
+    assert client.get("/jobs/9223372036854775807/result", headers=owner_headers).status_code == 404
+    owned = client.get(path, headers=owner_headers)
+    assert owned.status_code == 200 and owned.content == output_path.read_bytes()
+
     app.state.core_runner = TimeoutRunner(uploads, outputs)
     timeout = client.post("/jobs", headers=owner_headers, json={
         "image_id": image_id, "filter": "sobel", "threads": 2, "tile_size": 2,
@@ -141,4 +149,4 @@ def test_authenticated_upload_job_result_and_failure_state(api):
     assert failed.status_code == 200
     assert failed.json()["status"] == "failed"
     assert failed.json()["error"] == "TIMEOUT"
-
+    assert client.get(f"/jobs/{failed_id}/result", headers=owner_headers).status_code == 404
