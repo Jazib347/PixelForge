@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved results · PixelForge</title><link rel="stylesheet" href="gallery.css"><script defer src="gallery.js"></script>
+</head>
+<body>
+<header><strong>PixelForge</strong><button id="signout" hidden>Sign out</button></header>
+<main>
+<h1>Saved results</h1>
+<form id="signin" hidden>
+<h2>Sign in to your gallery</h2>
+<label>Email <input name="email" type="email" autocomplete="username" required></label>
+<label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+<button>Sign in</button>
+</form>
+<p id="notice" role="status"></p>
+<section id="history" hidden aria-label="Job history">
+<div class="tools"><span id="count" aria-live="polite"></span><button id="refresh">Refresh history</button></div>
+<ul id="cards"></ul>
+<nav aria-label="History pages"><button id="previous" hidden>Previous page</button><button id="next" hidden>Next page</button></nav>
+</section>
+</main>
+<dialog id="detail"><div class="tools"><h2 id="title"></h2><button id="close">Close</button></div><img id="full" alt="Processed result"><p id="description"></p></dialog>
+</body></html>

@@ -1,0 +1,41 @@
+name: Backend PostgreSQL tests
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'database/**'
+      - '.github/workflows/backend-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: pixelforge_test
+          POSTGRES_USER: pixelforge
+          POSTGRES_PASSWORD: pixelforge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pixelforge -d pixelforge_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://pixelforge:pixelforge_test@localhost:5432/pixelforge_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install backend and test dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r backend/requirements-persistence.txt pytest httpx
+      - name: Run API and repository tests
+        run: .venv/bin/python -m pytest -q backend/tests/test_auth.py backend/tests/test_uploads.py backend/tests/test_persistence.py

@@ -1,0 +1,79 @@
+name: pixelforge
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: pixelforge
+      POSTGRES_USER: pixelforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelforge-local-development}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pixelforge -d pixelforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://pixelforge:${POSTGRES_PASSWORD:-pixelforge-local-development}@postgres:5432/pixelforge
+      JWT_SECRET: ${JWT_SECRET:-pixelforge-local-development-secret-replace-before-deployment}
+      PIXELFORGE_CORE_EXECUTABLE: /app/os-core/pixelforge
+      PIXELFORGE_INPUT_ROOT: /var/lib/pixelforge/uploads
+      PIXELFORGE_OUTPUT_ROOT: /var/lib/pixelforge/results
+      PIXELFORGE_CORE_TIMEOUT_SECONDS: ${PIXELFORGE_CORE_TIMEOUT_SECONDS:-30}
+    command:
+      - sh
+      - -ec
+      - python -m backend.app.db && exec python -m uvicorn frontend.serve:create_app --factory --host 0.0.0.0 --port 8000
+    ports:
+      - "${PIXELFORGE_PORT:-8000}:8000"
+    volumes:
+      - image_uploads:/var/lib/pixelforge/uploads
+      - image_results:/var/lib/pixelforge/results
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  core-tests:
+    profiles: ["test"]
+    build:
+      context: ./os-core
+      target: toolchain
+    command: ["make", "test"]
+
+  api-tests:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://pixelforge:${POSTGRES_PASSWORD:-pixelforge-local-development}@postgres:5432/pixelforge
+      JWT_SECRET: ${JWT_SECRET:-pixelforge-local-development-secret-replace-before-deployment}
+      PIXELFORGE_TEST_PRODUCTION_BINARY: /app/os-core/pixelforge
+      PIXELFORGE_INPUT_ROOT: /tmp/pixelforge-test/uploads
+      PIXELFORGE_OUTPUT_ROOT: /tmp/pixelforge-test/results
+    command: ["python", "-m", "pytest", "-q", "backend/tests"]
+
+volumes:
+  postgres_data:
+  image_uploads:
+  image_results:

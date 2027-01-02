@@ -1,0 +1,113 @@
+const frame = document.querySelector('iframe');
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const doc = () => frame.contentDocument;
+const el = sel => doc()?.querySelector(sel);
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+async function until(fn, message) {
+  for (let i = 0; i < 160; i++) { if (fn()) return; await pause(35); }
+  throw new Error(message + ' (' + frame.contentWindow.location.hash + ' | ' + doc()?.body?.innerText?.slice(-250) + ')');
+}
+async function onPage(heading) {
+  await until(() => el('h1')?.textContent === heading, 'Expected page: ' + heading);
+}
+async function control(mode) { await fetch('/test/mode/' + mode, {method:'POST'}); }
+const stats = async () => (await fetch('/test/stats')).json();
+function choose(filter) {
+  el('select').value = filter;
+  el('select').dispatchEvent(new Event('change'));
+}
+async function upload(name) {
+  el('a[href="#/upload"]').click();
+  await onPage('Upload a photo');
+  const blob = await (await fetch('/test/source/' + name)).blob();
+  const file = new frame.contentWindow.File([blob], name + '.png', {type:'image/png'});
+  const transfer = new frame.contentWindow.DataTransfer();
+  transfer.items.add(file);
+  el('[type=file]').files = transfer.files;
+  el('form button').click();
+  await onPage('Photo editor');
+}
+async function pixels(img) {
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img,0,0);
+  return ctx.getImageData(0,0,canvas.width,canvas.height).data.join(',');
+}
+async function run() {
+  await onPage('Sign in');
+  el('[name=email]').value = 'qa@example.test';
+  el('[name=password]').value = 'fixture';
+  el('form button').click();
+  await onPage('Photo editor');
+  assert(el('.process').disabled, 'Blank editor submitted');
+  await upload('first');
+  assert(el('.process').disabled, 'Missing filter submitted');
+  choose('blur');
+  el('.process').click();
+  await until(() => el('.filtered img'), 'First upload result');
+  await upload('second');
+  const source = new Image();
+  source.src = '/test/source/second';
+  assert(await pixels(el('.original img')) === await pixels(source), 'Original photo mismatch');
+  for (const filter of ['grayscale','blur','sharpen','sobel']) {
+    choose(filter);
+    el('.process').click(); el('.process').click();
+    await until(() => el('.filtered img'), 'Missing preview: ' + filter);
+    const expected = new Image();
+    expected.src = '/test/expected/' + filter;
+    assert(await pixels(el('.filtered img')) === await pixels(expected), 'Pixel mismatch: ' + filter);
+  }
+  const initial = await stats();
+  assert(initial.jobs.length === 5 && initial.jobs[0].image_id === 1 &&
+    initial.jobs.slice(1).every(j => j.image_id === 2), 'Wrong image ID or duplicate submission');
+  frame.style.width = '1000px';
+  await until(() => el('.original').getBoundingClientRect().top === el('.filtered').getBoundingClientRect().top, 'Desktop layout');
+  frame.style.width = '375px';
+  await until(() => el('.original').getBoundingClientRect().bottom <= el('.filtered').getBoundingClientRect().top, 'Mobile layout');
+  for (const [route,title] of [['batch','Batch processing'], ['gallery','Gallery']]) {
+    el('a[href="#/' + route + '"]').click(); await onPage(title);
+    if (route === 'gallery') {
+      if (initial.gallery) {
+        const gallery = () => el('iframe.gallery')?.contentDocument;
+        await until(() => gallery()?.querySelector('#cards img'), 'Gallery did not reuse editor session');
+        gallery().querySelector('#cards button').click();
+        await until(() => gallery()?.querySelector('dialog')?.open, 'Gallery did not reopen saved result');
+      } else {
+        await until(() => el('#page [role=status]')?.textContent.includes('unavailable'), 'Missing gallery fallback');
+      }
+    }
+    el('a[href="#/editor"]').click(); await onPage('Photo editor');
+    await until(() => el('.filtered img'), 'Preview after navigation');
+  }
+  const beforeReload = doc();
+  frame.contentWindow.location.reload();
+  await until(() => doc() !== beforeReload, 'Reload did not navigate');
+  await until(() => el('select')?.value === 'sobel' && el('.filtered img'), 'Preview after refresh');
+  await control('get-failure');
+  choose('sharpen'); el('.process').click();
+  await until(() => el('.process')?.textContent === 'Retry', 'Retry action missing');
+  const before = (await stats()).jobs.length;
+  el('.process').click(); await until(() => el('.filtered img'), 'Retry failed');
+  assert((await stats()).jobs.length === before, 'Result retry submitted another job');
+  await control('slow-get');
+  choose('blur'); el('.process').click();
+  await until(() => el('[aria-live]')?.textContent === 'Loading result…', 'No loading state');
+  choose('grayscale'); el('.process').click();
+  await until(() => el('.filtered img'), 'New preview missing');
+  await pause(900);
+  assert(el('.filtered img')?.alt === 'Grayscale result', 'Old result replaced new filter');
+  await control('missing');
+  choose('blur'); el('.process').click(); await onPage('Upload a photo');
+  await upload('second');
+  await control('expired');
+  choose('sobel'); el('.process').click(); await onPage('Sign in');
+  assert(!frame.contentWindow.sessionStorage.getItem('pf.image'), 'Expired session kept image');
+}
+run().then(() => finish('PASS')).catch(e => finish('FAIL ' + e.message));
+function finish(message) {
+  document.querySelector('output').textContent = message;
+  return fetch('/test/finish', {method:'POST',body:message});
+}

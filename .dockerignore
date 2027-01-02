@@ -1,0 +1,11 @@
+.git
+.codex-worktrees
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/node_modules
+os-core/build
+os-core/pixelforge
